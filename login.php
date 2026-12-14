@@ -32,8 +32,8 @@ $page_title = 'Login';
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<div class="card" style="max-width: 420px; margin: 2rem auto;">
-  <h2 class="page-title" style="font-size: 1.5rem; margin-bottom: 1rem;">Login</h2>
+<div class="card" style="max-width: 440px; margin: 2.5rem auto;">
+  <h2 class="page-title" style="font-size: 1.55rem; margin-bottom: 1.25rem;">Login to Stadium Pass</h2>
   <?php if ($error): ?>
     <div class="alert alert-danger"><?= htmlspecialchars($error) ?></div>
   <?php endif; ?>
@@ -62,8 +62,8 @@ require_once __DIR__ . '/includes/header.php';
     Sign in with Google
   </a>
 
-  <p style="margin-top: 1.25rem; text-align: center; color: #64748b;">
-    Don't have an account? <a href="register.php" style="color: var(--green); font-weight: 600;">Register here</a>
+  <p style="margin-top: 1.25rem; text-align: center; color: var(--text-muted);">
+    Don't have an account? <a href="register.php" style="color: var(--green); font-weight: 700;">Register here</a>
   </p>
 </div>
 

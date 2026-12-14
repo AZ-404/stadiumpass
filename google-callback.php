@@ -1,47 +1,43 @@
 <?php
 session_start();
-require_once 'db.php';
+require_once __DIR__ . '/config/db.php';
 
 if (isset($_POST['idtoken'])) {
     $id_token = $_POST['idtoken'];
-    
-    // Verify token with Google
-    $url = "https://oauth2.googleapis.com/tokeninfo?id_token=" . $id_token;
+    $url = "https://oauth2.googleapis.com/tokeninfo?id_token=" . urlencode($id_token);
     $response = @file_get_contents($url);
-    
-    if ($response === FALSE) {
+
+    if ($response === false) {
         echo json_encode(['success' => false, 'message' => 'Failed to connect to Google']);
         exit;
     }
-    
+
     $payload = json_decode($response, true);
 
     if (isset($payload['email'])) {
         $email = $payload['email'];
-        $name = $payload['name'];
+        $name = $payload['name'] ?? explode('@', $email)[0];
 
-        // Check if user exists
-        $stmt = $conn->prepare("SELECT * FROM users WHERE email = ?");
-        $stmt->bind_param("s", $email);
-        $stmt->execute();
-        $result = $stmt->get_result();
+        $stmt = $pdo->prepare("SELECT id, name, email, role FROM users WHERE email = ?");
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
 
-        if ($result->num_rows > 0) {
-            $user = $result->fetch_assoc();
-        } else {
-            // Register new fan user
-            $stmt = $conn->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '', 'fan')");
-            $stmt->bind_param("ss", $name, $email);
-            $stmt->execute();
-            
-            $user_id = $stmt->insert_id;
-            $user = ['id' => $user_id, 'name' => $name, 'email' => $email, 'role' => 'fan'];
+        if (!$user) {
+            $ins = $pdo->prepare("INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, '', 'fan')");
+            $ins->execute([$name, $email]);
+            $user = [
+                'id'    => (int)$pdo->lastInsertId(),
+                'name'  => $name,
+                'email' => $email,
+                'role'  => 'fan',
+            ];
         }
 
-        // Set sessions
-        $_SESSION['user_id'] = $user['id'];
+        session_regenerate_id(true);
+        $_SESSION['user_id']   = $user['id'];
+        $_SESSION['name']      = $user['name'];
         $_SESSION['user_name'] = $user['name'];
-        $_SESSION['role'] = $user['role'];
+        $_SESSION['role']      = $user['role'];
 
         echo json_encode(['success' => true]);
         exit;

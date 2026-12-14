@@ -6,6 +6,7 @@
  */
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/helpers.php';
 require_role('admin');
 
 // Total seats in the stadium (sum of all section capacities)
@@ -43,8 +44,8 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="card">
   <h2>Tickets sold, revenue and occupancy per match</h2>
-  <p style="color:#64748b; margin-bottom:1rem;">
-    Stadium capacity: <strong><?= $capacity ?></strong> seats. Cancelled tickets are not counted.
+  <p style="color:var(--text-muted); margin-bottom:1rem;">
+    Stadium capacity: <strong style="color:var(--white);"><?= $capacity ?></strong> seats. Cancelled tickets are not counted.
   </p>
 
   <?php if (count($rows) === 0): ?>
@@ -64,7 +65,7 @@ require_once __DIR__ . '/includes/header.php';
           <td><?= htmlspecialchars($r['match_date']) ?></td>
           <td><span class="badge badge-<?= htmlspecialchars($r['status']) ?>"><?= htmlspecialchars($r['status']) ?></span></td>
           <td><?= (int)$r['sold'] ?></td>
-          <td>$<?= number_format((float)$r['revenue'], 2) ?></td>
+          <td><?= format_egp((float)$r['revenue']) ?></td>
           <td>
             <span class="bar"><span style="width: <?= min(100, $occ) ?>%"></span></span>
             <?= $occ ?>%
@@ -74,7 +75,7 @@ require_once __DIR__ . '/includes/header.php';
       <tr class="total">
         <td colspan="3">Total</td>
         <td><?= $total_sold ?></td>
-        <td>$<?= number_format($total_rev, 2) ?></td>
+        <td><?= format_egp($total_rev) ?></td>
         <td></td>
       </tr>
     </table>

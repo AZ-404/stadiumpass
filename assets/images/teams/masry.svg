@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="mg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#16A34A"/><stop offset="100%" stop-color="#064E3B"/>
+    </linearGradient>
+  </defs>
+  <path d="M60 7 L103 22 L100 66 C98 92 60 113 60 113 C60 113 22 92 20 66 L17 22 Z" fill="url(#mg)" stroke="#FFFFFF" stroke-width="4"/>
+  <path d="M60 22 L40 44 L50 44 L44 58 L60 51 L76 58 L70 44 L80 44 Z" fill="#FFFFFF"/>
+  <circle cx="60" cy="32" r="4" fill="#FACC15"/>
+  <rect x="26" y="65" width="68" height="17" rx="4" fill="#FFFFFF"/>
+  <text x="60" y="77" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="10" fill="#064E3B">AL MASRY</text>
+  <text x="60" y="95" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="8.5" fill="#D1FAE5">1920</text>
+</svg>

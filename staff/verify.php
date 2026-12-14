@@ -79,10 +79,10 @@ require_once __DIR__ . '/../includes/header.php';
     <?php if ($result === "valid"): ?>
         <div class="alert alert-success" style="margin-top: 1.5rem; text-align: center; font-size: 1.1rem; font-weight: 700;">
             Valid. Welcome in!
-            <div style="font-size: 0.95rem; font-weight: 500; margin-top: 0.5rem; color: #155724;"><?= htmlspecialchars($details) ?></div>
+            <div style="font-size: 0.95rem; font-weight: 600; margin-top: 0.5rem; color: #A7F3D0;"><?= htmlspecialchars($details) ?></div>
         </div>
     <?php elseif ($result === "used"): ?>
-        <div class="alert" style="margin-top: 1.5rem; text-align: center; font-weight: 700; background: #fff3cd; color: #856404; border: 1px solid #ffeeba;">
+        <div class="alert alert-warn" style="margin-top: 1.5rem; text-align: center; font-weight: 700;">
             Already used
         </div>
     <?php elseif ($result === "invalid"): ?>

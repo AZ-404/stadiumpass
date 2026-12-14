@@ -114,7 +114,7 @@ body.home .nav-links .btn:hover { background: #5dffae; transform: translateY(-1p
 .hero-fade { background: var(--ink); }
 
 .hero-copy {
-  position: absolute; z-index: 5; left: clamp(1.25rem, 6vw, 6rem); top: 50%; transform: translateY(-50%);
+  position: absolute; z-index: 5; left: clamp(1.25rem, 6vw, 6rem); top: 48%; transform: translateY(-50%);
   max-width: min(640px, 88vw); will-change: transform, opacity;
 }
 .eyebrow {
@@ -128,7 +128,48 @@ body.home .nav-links .btn:hover { background: #5dffae; transform: translateY(-1p
   text-shadow: 0 6px 40px rgba(0, 0, 0, .55);
 }
 .hero-title em { font-style: normal; color: transparent; -webkit-text-stroke: 2px var(--electric); text-shadow: 0 0 40px rgba(34, 245, 139, .35); }
-.hero-sub { margin: 1.4rem 0 2rem; max-width: 30em; font-size: clamp(1rem, 1.4vw, 1.2rem); line-height: 1.55; color: #cfdcd4; }
+.hero-sub { margin: 1.3rem 0 1.75rem; max-width: 31em; font-size: clamp(.98rem, 1.35vw, 1.15rem); line-height: 1.55; color: #cfdcd4; }
+.hero-actions { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center; }
+.hero-cta-ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  padding: 1rem 1.45rem; border-radius: 999px; text-decoration: none !important;
+  font-weight: 700; font-size: .8rem; letter-spacing: .13em; text-transform: uppercase;
+  color: #e6f2ec; background: rgba(10, 22, 18, .62);
+  border: 1px solid rgba(34, 245, 139, .38);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: transform .22s ease, border-color .22s ease, background .22s ease, color .22s ease;
+}
+.hero-cta-ghost:hover {
+  transform: translateY(-2px);
+  border-color: var(--electric);
+  background: rgba(34, 245, 139, .14);
+  color: #fff;
+}
+.hero-spotlight {
+  display: inline-flex; align-items: center; gap: .75rem; flex-wrap: wrap;
+  margin-top: 1.45rem; padding: .68rem 1.1rem; border-radius: 14px;
+  text-decoration: none !important;
+  background: linear-gradient(135deg, rgba(10, 24, 19, .82), rgba(5, 12, 10, .88));
+  border: 1px solid rgba(34, 245, 139, .32);
+  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .08);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  transition: transform .25s ease, border-color .25s ease;
+}
+.hero-spotlight:hover { transform: translateY(-2px); border-color: var(--electric); }
+.hero-spotlight__dot {
+  width: 8px; height: 8px; border-radius: 50%; background: var(--electric);
+  box-shadow: 0 0 12px var(--electric); animation: spPulse 1.8s infinite;
+}
+@keyframes spPulse { 0%,100%{ opacity:1; transform:scale(1); } 50%{ opacity:.45; transform:scale(1.35); } }
+.hero-spotlight__tag {
+  font-size: .66rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--electric);
+}
+.hero-spotlight__teams {
+  display: inline-flex; align-items: center; gap: .45rem; color: #fff; font-size: .88rem;
+}
+.hero-spotlight__teams img { width: 22px; height: 22px; object-fit: contain; }
+.hero-spotlight__teams em { font-style: normal; font-size: .72rem; font-weight: 800; color: var(--electric); }
+.hero-spotlight__meta { font-size: .78rem; font-weight: 700; color: #9fb0a6; }
 .hero-cta, .fx-cta {
   display: inline-flex; align-items: center; justify-content: center; gap: .7rem; cursor: pointer; text-decoration: none; border: 0;
   background: var(--electric); color: #04110a; font-weight: 700; font-size: .85rem; letter-spacing: .16em; text-transform: uppercase;
@@ -146,8 +187,8 @@ body.home .nav-links .btn:hover { background: #5dffae; transform: translateY(-1p
 .hero-cta:focus-visible, .fx-cta:focus-visible, .fx-filters select:focus-visible, .fx-filters button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 
 .scroll-cue {
-  position: absolute; z-index: 5; left: 50%; bottom: 1.8rem; transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: .8rem;
+  position: absolute; z-index: 5; left: 50%; bottom: 1rem; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: .6rem;
   font-size: .68rem; font-weight: 600; letter-spacing: .34em; text-transform: uppercase; color: #d5e4db; white-space: nowrap;
 }
 .scroll-cue i { width: 22px; height: 38px; border: 2px solid rgba(255, 255, 255, .55); border-radius: 14px; position: relative; }
@@ -232,12 +273,17 @@ body.home .nav-links .btn:hover { background: #5dffae; transform: translateY(-1p
 .fx-team { display: flex; flex-direction: column; align-items: center; gap: .8rem; text-align: center; min-width: 0; }
 .fx-team strong { font-family: var(--display) !important; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 1.15rem; line-height: 1.15; color: #fff; overflow-wrap: anywhere; }
 .fx-crest {
-  --h: 150; width: 76px; height: 76px; display: grid; place-items: center; border-radius: 50% 50% 46% 46% / 40% 40% 60% 60%;
+  --h: 150; width: 82px; height: 82px; display: grid; place-items: center; border-radius: 22px;
+  padding: 10px;
   background:
-    linear-gradient(155deg, hsl(var(--h) 70% 46%), hsl(calc(var(--h) + 30) 70% 22%));
-  border: 2px solid rgba(255, 255, 255, .85);
-  box-shadow: 0 12px 28px -10px hsl(var(--h) 80% 40% / .8), inset 0 -8px 16px rgba(0, 0, 0, .35), inset 0 6px 10px rgba(255, 255, 255, .25);
-  transition: transform .45s cubic-bezier(.2, .9, .3, 1.4);
+    radial-gradient(circle at 30% 25%, rgba(255,255,255,.16), rgba(255,255,255,.03));
+  border: 1.5px solid rgba(255, 255, 255, .24);
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .18);
+  transition: transform .45s cubic-bezier(.2, .9, .3, 1.4), border-color .3s;
+}
+.fx-crest img {
+  width: 100%; height: 100%; object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .6));
 }
 .fx-crest b { font-family: var(--display) !important; font-weight: 700; font-size: 1.5rem; letter-spacing: .05em; color: #fff; text-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
 .fx-card:hover .fx-team:first-child .fx-crest { transform: translateY(-6px) rotate(-8deg) scale(1.08); }

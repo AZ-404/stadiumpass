@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/helpers.php';
 
 $action = $_GET['action'] ?? 'matches';
 $error = null;
@@ -12,23 +13,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pay_now'])) {
         exit();
     }
 
-    $match_id = $_POST['match_id'] ?? null;
-    $seat_ids = !empty($_POST['seat_ids']) ? explode(',', $_POST['seat_ids']) : [];
+    $match_id = (int)($_POST['match_id'] ?? 0);
+    $seat_ids = !empty($_POST['seat_ids']) ? array_values(array_unique(array_filter(array_map('intval', explode(',', $_POST['seat_ids']))))) : [];
     $user_id = (int)$_SESSION['user_id'];
-    $total_price = $_POST['total_price'] ?? 0;
 
-    if ($pdo && $match_id && !empty($seat_ids)) {
+    if ($pdo && $match_id > 0 && !empty($seat_ids)) {
         try {
             $pdo->beginTransaction();
 
+            // Recompute authoritative total on the server from DB prices
+            $placeholders = implode(',', array_fill(0, count($seat_ids), '?'));
+            $priceStmt = $pdo->prepare(
+                "SELECT COALESCE(SUM(p.price), 0) AS total
+                 FROM seats s
+                 JOIN prices p ON s.section_id = p.section_id
+                 WHERE s.id IN ($placeholders) AND p.match_id = ?"
+            );
+            $priceStmt->execute(array_merge($seat_ids, [$match_id]));
+            $total_price = (float)($priceStmt->fetch()['total'] ?? 0);
+
             $stmt = $pdo->prepare("INSERT INTO bookings (user_id, match_id, total, status, created_at) VALUES (?, ?, ?, 'confirmed', NOW())");
             $stmt->execute([$user_id, $match_id, $total_price]);
-            $booking_id = $pdo->lastInsertId();
+            $booking_id = (int)$pdo->lastInsertId();
 
             $stmtTicket = $pdo->prepare("INSERT INTO tickets (booking_id, match_id, seat_id, qr_code, status) VALUES (?, ?, ?, ?, 'valid')");
 
             foreach ($seat_ids as $seat_id) {
-                $qr_code = "TICK-" . $match_id . "-" . $seat_id . "-" . rand(10000, 99999);
+                $qr_code = "TICK-" . $match_id . "-" . $seat_id . "-" . random_int(10000, 99999);
                 $stmtTicket->execute([$booking_id, $match_id, $seat_id, $qr_code]);
             }
 
@@ -46,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pay_now'])) {
                 $error = "Booking failed: " . $e->getMessage();
             }
             $action = 'checkout';
+            $_POST['selected_seats'] = implode(',', $seat_ids);
         }
     }
 }
@@ -59,11 +71,10 @@ $page_title = match($action) {
 
 if ($action === 'matches') {
     $body_class = 'home';
-    // Optional cinematic intro: only rendered when the video file has been uploaded.
     $intro_video  = 'assets/videos/football-intro.mp4';
     $intro_poster = 'assets/videos/football-intro-poster.jpg';
-    $show_video   = is_file(__DIR__ . '/' . $intro_video);   // scroll-scrubbed video inside the hero
-    $intro_overlay = false;                                   // set true to also show the skippable full-screen intro
+    $show_video   = is_file(__DIR__ . '/' . $intro_video);
+    $intro_overlay = false;
     $show_intro   = $show_video && $intro_overlay;
     $has_poster   = is_file(__DIR__ . '/' . $intro_poster);
 }
@@ -77,12 +88,14 @@ if ($action === 'matches'):
     $matches = [];
     if ($pdo) {
         $query = "
-          SELECT m.id AS match_id, m.match_date, m.match_time, t1.name AS home_team, t2.name AS away_team
+          SELECT m.id AS match_id, m.match_date, m.match_time, m.stadium, m.round_name,
+                 t1.name AS home_team, t1.logo AS home_logo,
+                 t2.name AS away_team, t2.logo AS away_logo
           FROM matches m
           JOIN teams t1 ON m.home_team_id = t1.id
           JOIN teams t2 ON m.away_team_id = t2.id
           WHERE m.status = 'upcoming'
-          ORDER BY m.match_date ASC
+          ORDER BY m.match_date ASC, m.match_time ASC
         ";
         $stmt = $pdo->prepare($query);
         $stmt->execute();
@@ -90,21 +103,8 @@ if ($action === 'matches'):
     }
 ?>
 
-<?php
-  // Display helpers only (no data access): crest initials + a stable hue per team name.
-  $crest_initials = function (string $name): string {
-      $words = preg_split('/\s+/u', trim($name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-      $i = count($words) > 1
-          ? mb_substr($words[0], 0, 1) . mb_substr($words[count($words) - 1], 0, 1)
-          : mb_substr($name, 0, 3);
-      return mb_strtoupper($i);
-  };
-  $crest_hue = fn (string $name): int => crc32($name) % 360;
-?>
-
 <?php if (!empty($show_intro)): ?>
   <script>(function(){var r=document.documentElement;try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!sessionStorage.getItem('sp_intro_seen'))r.classList.add('has-intro');}catch(e){r.classList.add('has-intro');}})();</script>
-  <!-- INTRO VIDEO: shown once per browser session, skippable -->
   <div class="intro" id="intro" role="dialog" aria-modal="true" aria-label="Stadium Pass intro" data-src="<?= htmlspecialchars($intro_video); ?>">
     <div class="intro__bg"<?= $has_poster ? ' style="background-image:url(\'' . htmlspecialchars($intro_poster) . '\')"' : ''; ?>></div>
     <video class="intro__video" muted playsinline preload="none" aria-hidden="true" tabindex="-1"<?= $has_poster ? ' poster="' . htmlspecialchars($intro_poster) . '"' : ''; ?>></video>
@@ -117,7 +117,7 @@ if ($action === 'matches'):
   </div>
 <?php endif; ?>
 
-  <!-- HERO: scroll-controlled kick-off scene (canvas is progressive enhancement) -->
+  <!-- HERO: scroll-controlled kick-off scene -->
   <section class="hero" data-hero aria-label="Stadium Pass introduction">
     <div class="hero-stage">
       <canvas id="stage" aria-hidden="true"></canvas>
@@ -132,13 +132,32 @@ if ($action === 'matches'):
       <div class="hero-fade" aria-hidden="true"></div>
 
       <div class="hero-copy" data-hero-copy>
-        <p class="eyebrow"><span></span>Live football tickets</p>
+        <p class="eyebrow"><span></span>Egyptian Premier League &middot; Official 3D Ticketing</p>
         <h1 class="hero-title">Your game.<br><em>Your moment.</em></h1>
-        <p class="hero-sub">Discover the next big match. Secure your seat. Feel the game.</p>
-        <a href="#fixtures" class="hero-cta" data-scroll-to="#fixtures">
-          Explore matches
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-        </a>
+        <p class="hero-sub">Experience Egypt's premier stadium arena in real-time 3D. Reserve exact seats, track live EPL standings, and unlock instant QR passes.</p>
+        <div class="hero-actions">
+          <a href="#fixtures" class="hero-cta" data-scroll-to="#fixtures">
+            Explore matches
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+          <a href="results.php" class="hero-cta-ghost">Match Results</a>
+          <a href="statistics.php" class="hero-cta-ghost">Analytics</a>
+        </div>
+
+        <?php if (!empty($matches)): $nextMatch = $matches[0]; ?>
+          <a href="booking.php?action=seats&match_id=<?= (int)$nextMatch['match_id']; ?>" class="hero-spotlight">
+            <span class="hero-spotlight__dot"></span>
+            <span class="hero-spotlight__tag">Next Kickoff</span>
+            <span class="hero-spotlight__teams">
+              <img src="<?= htmlspecialchars(team_logo_path($nextMatch['home_logo'] ?? 'default.svg')); ?>" alt="" width="24" height="24">
+              <strong><?= htmlspecialchars($nextMatch['home_team']); ?></strong>
+              <em>vs</em>
+              <img src="<?= htmlspecialchars(team_logo_path($nextMatch['away_logo'] ?? 'default.svg')); ?>" alt="" width="24" height="24">
+              <strong><?= htmlspecialchars($nextMatch['away_team']); ?></strong>
+            </span>
+            <span class="hero-spotlight__meta"><?= htmlspecialchars($nextMatch['match_date']); ?> &middot; Book &rarr;</span>
+          </a>
+        <?php endif; ?>
       </div>
 
       <div class="scroll-cue" data-scroll-cue aria-hidden="true"><i></i>Scroll to kick off</div>
@@ -151,7 +170,7 @@ if ($action === 'matches'):
       <header class="fx-head" data-reveal>
         <p class="eyebrow"><span></span>Upcoming fixtures<span></span></p>
         <h2>The next big moment</h2>
-        <p>Your next unforgettable football experience starts here.</p>
+        <p>Select your stand and lock in your QR stadium pass in seconds.</p>
       </header>
 
       <?php if (count($matches) > 0): ?>
@@ -180,17 +199,21 @@ if ($action === 'matches'):
               <span class="fx-glow" aria-hidden="true"></span>
               <div class="fx-top">
                 <span class="fx-badge" data-badge>Upcoming</span>
-                <span class="fx-feat">Featured fixture</span>
+                <span class="fx-feat"><?= htmlspecialchars($match['round_name'] ?? 'Featured fixture'); ?></span>
               </div>
 
               <div class="fx-teams">
                 <div class="fx-team">
-                  <span class="fx-crest" style="--h: <?= $crest_hue($home); ?>" aria-hidden="true"><b><?= htmlspecialchars($crest_initials($home)); ?></b></span>
+                  <span class="fx-crest">
+                    <img src="<?= htmlspecialchars(team_logo_path($match['home_logo'] ?? 'default.svg')); ?>" alt="<?= htmlspecialchars($home); ?>" width="60" height="60">
+                  </span>
                   <strong><?= htmlspecialchars($home); ?></strong>
                 </div>
                 <div class="fx-vs"><span>VS</span></div>
                 <div class="fx-team">
-                  <span class="fx-crest" style="--h: <?= $crest_hue($away); ?>" aria-hidden="true"><b><?= htmlspecialchars($crest_initials($away)); ?></b></span>
+                  <span class="fx-crest">
+                    <img src="<?= htmlspecialchars(team_logo_path($match['away_logo'] ?? 'default.svg')); ?>" alt="<?= htmlspecialchars($away); ?>" width="60" height="60">
+                  </span>
                   <strong><?= htmlspecialchars($away); ?></strong>
                 </div>
               </div>
@@ -202,13 +225,17 @@ if ($action === 'matches'):
                 </span>
                 <span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                  <?= htmlspecialchars($match['match_time']); ?>
+                  <?= htmlspecialchars(substr($match['match_time'], 0, 5)); ?>
+                </span>
+                <span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-4.5-7-11a7 7 0 1 1 14 0c0 6.5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                  <?= htmlspecialchars($match['stadium'] ?? 'Cairo International Stadium'); ?>
                 </span>
               </div>
 
               <div class="fx-count-down" data-countdown aria-hidden="true"></div>
 
-              <a href="booking.php?action=seats&match_id=<?= $match['match_id']; ?>" class="fx-cta">
+              <a href="booking.php?action=seats&match_id=<?= (int)$match['match_id']; ?>" class="fx-cta">
                 Select seats
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
               </a>
@@ -229,8 +256,18 @@ if ($action === 'matches'):
 <?php
 // SEAT SELECTION
 elseif ($action === 'seats'):
-    $match_id = $_GET['match_id'] ?? null;
+    $match_id = (int)($_GET['match_id'] ?? 0);
     if (!$match_id) { header("Location: booking.php?action=matches"); exit(); }
+
+    $mStmt = $pdo->prepare("
+        SELECT m.*, th.name AS home_team, th.logo AS home_logo, ta.name AS away_team, ta.logo AS away_logo
+        FROM matches m
+        JOIN teams th ON th.id = m.home_team_id
+        JOIN teams ta ON ta.id = m.away_team_id
+        WHERE m.id = ?
+    ");
+    $mStmt->execute([$match_id]);
+    $matchInfo = $mStmt->fetch();
 
     $seat_rows = [];
     if ($pdo) {
@@ -240,7 +277,7 @@ elseif ($action === 'seats'):
           FROM seats s
           JOIN sections sec ON s.section_id = sec.id
           JOIN prices p ON p.section_id = sec.id AND p.match_id = :match_id
-          LEFT JOIN tickets t ON t.seat_id = s.id AND t.match_id = :match_id
+          LEFT JOIN tickets t ON t.seat_id = s.id AND t.match_id = :match_id AND t.status != 'cancelled'
           ORDER BY sec.id, s.row_label ASC, s.seat_number ASC
         ";
         $stmt = $pdo->prepare($query);
@@ -255,9 +292,88 @@ elseif ($action === 'seats'):
     }
 ?>
 
-  <h1 class="page-title">Select Seats</h1>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Select Your Stadium Seats</h1>
+      <p class="page-sub">Choose available seats across VIP, North, and South stands.</p>
+    </div>
+    <a href="booking.php?action=matches" class="btn btn-secondary">&larr; All Matches</a>
+  </div>
+
+  <?php if ($matchInfo): ?>
+    <div class="match-hero-strip">
+      <div class="match-hero-teams">
+        <div class="club-inline">
+          <img src="<?= htmlspecialchars(team_logo_path($matchInfo['home_logo'])) ?>" alt="" width="42" height="42" class="club-logo-md">
+          <span style="font-size:1.2rem;"><?= htmlspecialchars($matchInfo['home_team']) ?></span>
+        </div>
+        <span class="match-hero-vs">VS</span>
+        <div class="club-inline">
+          <img src="<?= htmlspecialchars(team_logo_path($matchInfo['away_logo'])) ?>" alt="" width="42" height="42" class="club-logo-md">
+          <span style="font-size:1.2rem;"><?= htmlspecialchars($matchInfo['away_team']) ?></span>
+        </div>
+      </div>
+      <div style="color:var(--text-muted);font-size:.9rem;font-weight:600;">
+        <?= htmlspecialchars($matchInfo['stadium'] ?? 'Cairo International Stadium') ?> &middot;
+        <?= htmlspecialchars($matchInfo['match_date']) ?> at <?= htmlspecialchars(substr($matchInfo['match_time'], 0, 5)) ?>
+      </div>
+    </div>
+  <?php endif; ?>
+
+  <div class="pitch-banner">Interactive 3D Stadium &amp; Seat Map &middot; Click any stand or 3D seat to select</div>
+
+  <?php
+    $sections_json = [];
+    foreach ($sections as $sec_name => $sec_data) {
+        $seats_payload = [];
+        foreach ($sec_data['seats'] as $s) {
+            $seats_payload[] = [
+                'seat_id' => (int)$s['seat_id'],
+                'row_label' => $s['row_label'],
+                'seat_number' => (int)$s['seat_number'],
+                'is_booked' => (bool)$s['is_booked'],
+            ];
+        }
+        $sections_json[] = [
+            'name' => $sec_name,
+            'price' => (float)$sec_data['price'],
+            'seats' => $seats_payload,
+        ];
+    }
+  ?>
+
+  <?php if (!empty($sections)): ?>
+    <div class="stadium3d-shell" id="stadium3dShell">
+      <div class="stadium3d-topbar">
+        <div class="stadium3d-status">
+          <span id="s3dCamLabel">Aerial Park View</span>
+          <small id="s3dSubLabel">Hover stands to inspect availability &middot; Click a stand or seat</small>
+        </div>
+        <div class="stadium3d-presets" role="group" aria-label="3D Stadium Camera Presets">
+          <button type="button" class="stadium3d-pill active" data-s3d-preset="aerial">Aerial Park</button>
+          <button type="button" class="stadium3d-pill" data-s3d-preset="inside">3D Inside</button>
+          <button type="button" class="stadium3d-pill" data-s3d-preset="vip">VIP Box</button>
+          <button type="button" class="stadium3d-pill" data-s3d-preset="south">South Stand</button>
+          <button type="button" class="stadium3d-pill" data-s3d-preset="north">North Stand</button>
+          <button type="button" class="stadium3d-pill" data-s3d-preset="pov" id="btnSeatPov">View From Selected Seat</button>
+        </div>
+      </div>
+      <div id="stadium3dBooking" class="stadium3d-viewport" role="img" aria-label="Interactive 3D stadium seat selector">
+        <div style="padding:2rem;text-align:center;color:#94a3b8;">Loading 3D Stadium Arena&hellip;</div>
+      </div>
+      <div class="stadium3d-hint">Drag to orbit &middot; Scroll to zoom &middot; Click any 3D seat to reserve or orange-highlighted stand to fly down</div>
+    </div>
+    <div class="stadium3d-tooltip" id="stadium3dTooltip"></div>
+  <?php endif; ?>
+
+  <div class="seat-legend">
+    <span><i class="legend-dot avail"></i> Available</span>
+    <span><i class="legend-dot sel"></i> Selected</span>
+    <span><i class="legend-dot book"></i> Booked (Grey)</span>
+  </div>
+
   <form action="booking.php?action=checkout" method="POST" id="seatForm">
-    <input type="hidden" name="match_id" value="<?= htmlspecialchars($match_id); ?>">
+    <input type="hidden" name="match_id" value="<?= (int)$match_id; ?>">
     <input type="hidden" name="selected_seats" id="selectedSeatsInput">
 
     <div class="stadium-container">
@@ -271,7 +387,7 @@ elseif ($action === 'seats'):
           <div class="section-block">
             <div class="section-header">
               <span><?= htmlspecialchars($sec_name); ?></span>
-              <span>$<?= number_format($sec_data['price'], 2); ?> / seat</span>
+              <span><?= format_egp((float)$sec_data['price']); ?> / seat</span>
             </div>
             <div class="seats-grid">
               <?php foreach ($sec_data['seats'] as $seat): ?>
@@ -279,7 +395,7 @@ elseif ($action === 'seats'):
                 <?php if ($seat['is_booked']): ?>
                   <button type="button" class="seat-btn booked" disabled title="Already booked"><?= $seat_label; ?></button>
                 <?php else: ?>
-                  <button type="button" class="seat-btn available" data-id="<?= $seat['seat_id']; ?>" data-price="<?= $seat['price']; ?>" onclick="toggleSeat(this)">
+                  <button type="button" class="seat-btn available" data-id="<?= (int)$seat['seat_id']; ?>" data-price="<?= (float)$seat['price']; ?>" onclick="toggleSeat(this)">
                     <?= $seat_label; ?>
                   </button>
                 <?php endif; ?>
@@ -292,81 +408,176 @@ elseif ($action === 'seats'):
 
     <?php if (!empty($sections)): ?>
       <div class="booking-bar">
-        <div>Selected Seats: <strong id="selectedCount">0</strong> | Total: <strong id="totalPrice">$0.00</strong></div>
-        <button type="submit" class="btn-primary" style="width: auto;">Proceed to Checkout</button>
+        <div>Selected Seats: <strong id="selectedCount">0</strong> &nbsp;|&nbsp; Total: <strong id="totalPrice">EGP 0.00</strong></div>
+        <button type="submit" class="btn-primary" id="proceedBtn" disabled style="opacity:.5;cursor:not-allowed;">Proceed to Checkout &rarr;</button>
       </div>
     <?php endif; ?>
   </form>
 
+  <script src="assets/vendor/three.min.js"></script>
+  <script src="assets/stadium3d.js?v=<?= @filemtime(__DIR__ . '/assets/stadium3d.js') ?: '1' ?>"></script>
   <script>
     let selectedSeats = [];
     let totalPrice = 0;
+    let stadium3dCtrl = null;
 
-    function toggleSeat(btn) {
-      const seatId = btn.getAttribute('data-id');
+    function syncBookingBar() {
+      document.getElementById('selectedCount').innerText = selectedSeats.length;
+      document.getElementById('totalPrice').innerText = 'EGP ' + Math.max(0, totalPrice).toFixed(2);
+      document.getElementById('selectedSeatsInput').value = selectedSeats.join(',');
+
+      const proceedBtn = document.getElementById('proceedBtn');
+      if (proceedBtn) {
+        proceedBtn.disabled = selectedSeats.length === 0;
+        proceedBtn.style.opacity = selectedSeats.length === 0 ? '.5' : '1';
+        proceedBtn.style.cursor = selectedSeats.length === 0 ? 'not-allowed' : 'pointer';
+      }
+    }
+
+    function toggleSeat(btn, from3D) {
+      const seatId = String(btn.getAttribute('data-id'));
       const price = parseFloat(btn.getAttribute('data-price'));
 
       if (btn.classList.contains('selected')) {
         btn.classList.remove('selected');
         selectedSeats = selectedSeats.filter(id => id !== seatId);
         totalPrice -= price;
+        if (!from3D && stadium3dCtrl) stadium3dCtrl.setSeatSelected(seatId, false);
       } else {
         btn.classList.add('selected');
         selectedSeats.push(seatId);
         totalPrice += price;
+        if (!from3D && stadium3dCtrl) {
+          stadium3dCtrl.setSeatSelected(seatId, true);
+          stadium3dCtrl.focusSeat(seatId);
+        }
       }
-
-      document.getElementById('selectedCount').innerText = selectedSeats.length;
-      document.getElementById('totalPrice').innerText = '$' + totalPrice.toFixed(2);
-      document.getElementById('selectedSeatsInput').value = selectedSeats.join(',');
+      syncBookingBar();
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      const sectionsPayload = <?= json_encode($sections_json, JSON_UNESCAPED_UNICODE) ?>;
+      const tooltip = document.getElementById('stadium3dTooltip');
+      const camLabel = document.getElementById('s3dCamLabel');
+      const subLabel = document.getElementById('s3dSubLabel');
+      if (!window.Stadium3D || !sectionsPayload.length) return;
+
+      stadium3dCtrl = window.Stadium3D.create({
+        container: 'stadium3dBooking',
+        mode: 'booking',
+        sections: sectionsPayload,
+        initialPreset: 'aerial',
+        onCameraChange: function (lbl) {
+          if (camLabel && lbl) camLabel.textContent = lbl;
+        },
+        onSeatToggle: function (rec) {
+          const btn = document.querySelector('.seat-btn[data-id="' + rec.seatId + '"]');
+          if (btn && !btn.disabled) {
+            toggleSeat(btn, true);
+            if (subLabel) {
+              subLabel.textContent = (rec.isSelected ? 'Selected: ' : 'Removed: ') + rec.sectionName + ' · Row ' + rec.rowLabel + ' Seat ' + rec.seatNumber;
+            }
+          }
+        },
+        onStandHover: function (info) {
+          if (!tooltip) return;
+          if (!info) { tooltip.style.display = 'none'; return; }
+          if (info.type === 'stand') {
+            tooltip.innerHTML =
+              '<div class="stadium3d-tooltip-row">' +
+                '<div><small>FROM</small><strong>' + info.sectionName + '</strong><div class="tt-avail">&bull; ' + info.available + ' left</div></div>' +
+                '<div class="tt-price">EGP ' + info.price.toFixed(0) + '</div>' +
+              '</div>';
+          } else if (info.type === 'seat') {
+            const s = info.seat;
+            tooltip.innerHTML =
+              '<div class="stadium3d-tooltip-row">' +
+                '<div><small>' + s.sectionName + '</small><strong>Row ' + s.rowLabel + ' &middot; Seat ' + s.seatNumber + '</strong>' +
+                '<div class="tt-avail" style="color:' + (s.isBooked ? '#ef4444' : (s.isSelected ? '#ea580c' : '#16a34a')) + '">' +
+                (s.isBooked ? 'Booked' : (s.isSelected ? 'Selected (click to remove)' : 'Available (click to pick)')) + '</div></div>' +
+                '<div class="tt-price">EGP ' + s.price.toFixed(0) + '</div>' +
+              '</div>';
+          }
+          tooltip.style.display = 'block';
+          tooltip.style.left = Math.min(window.innerWidth - 230, info.clientX + 16) + 'px';
+          tooltip.style.top = Math.max(12, info.clientY - 68) + 'px';
+        }
+      });
+
+      document.querySelectorAll('[data-s3d-preset]').forEach(function (pill) {
+        pill.addEventListener('click', function () {
+          document.querySelectorAll('[data-s3d-preset]').forEach(p => p.classList.remove('active'));
+          pill.classList.add('active');
+          if (stadium3dCtrl) stadium3dCtrl.setPreset(pill.dataset.s3dPreset);
+        });
+      });
+    });
   </script>
 
 <?php
 // BOOKING CHECKOUT
 elseif ($action === 'checkout'):
-    $match_id = $_POST['match_id'] ?? null;
+    $match_id = (int)($_POST['match_id'] ?? 0);
     $selected_seats = $_POST['selected_seats'] ?? '';
 
     if (!$selected_seats) {
         echo "<div class='checkout-card'><p>No seats selected. <a href='booking.php?action=matches'>Return to matches</a></p></div>";
     } else {
-        $seat_array = explode(',', $selected_seats);
+        $seat_array = array_values(array_filter(array_map('intval', explode(',', $selected_seats))));
         $placeholders = implode(',', array_fill(0, count($seat_array), '?'));
 
         $total = 0;
-        if ($pdo) {
+        $matchInfo = null;
+        if ($pdo && $seat_array) {
             $stmt = $pdo->prepare("SELECT SUM(p.price) as total FROM seats s JOIN prices p ON s.section_id = p.section_id WHERE s.id IN ($placeholders) AND p.match_id = ?");
-            $params = array_merge($seat_array, [$match_id]);
-            $stmt->execute($params);
-            $total = $stmt->fetch()['total'] ?? 0;
+            $stmt->execute(array_merge($seat_array, [$match_id]));
+            $total = (float)($stmt->fetch()['total'] ?? 0);
+
+            $mStmt = $pdo->prepare("
+                SELECT m.*, th.name AS home_team, th.logo AS home_logo, ta.name AS away_team, ta.logo AS away_logo
+                FROM matches m
+                JOIN teams th ON th.id = m.home_team_id
+                JOIN teams ta ON ta.id = m.away_team_id
+                WHERE m.id = ?
+            ");
+            $mStmt->execute([$match_id]);
+            $matchInfo = $mStmt->fetch();
         }
 ?>
 
     <div class="checkout-card">
-      <h2 class="page-title" style="margin-bottom: 1rem;">Payment Checkout</h2>
+      <h2 class="page-title" style="font-size:1.6rem;margin-bottom:1.25rem;">Payment Checkout</h2>
 
       <?php if ($error): ?>
         <div class="alert alert-danger"><?= htmlspecialchars($error); ?></div>
       <?php endif; ?>
 
-      <?php if (empty($_SESSION['user_id'])): ?>
-        <div class="alert alert-info">
-          You must be logged in to confirm your booking. <a href="login.php" style="color: var(--navy); font-weight: 700;">Login here</a> or <a href="register.php" style="color: var(--navy); font-weight: 700;">Sign Up</a>.
+      <?php if ($matchInfo): ?>
+        <div style="display:flex;align-items:center;justify-content:center;gap:.75rem;margin-bottom:1.25rem;padding:.85rem;background:rgba(7,13,25,.65);border-radius:12px;border:1px solid var(--border);">
+          <img src="<?= htmlspecialchars(team_logo_path($matchInfo['home_logo'])) ?>" alt="" width="26" height="26" class="club-logo-sm">
+          <strong><?= htmlspecialchars($matchInfo['home_team']) ?></strong>
+          <span style="color:var(--green);font-weight:800;">VS</span>
+          <img src="<?= htmlspecialchars(team_logo_path($matchInfo['away_logo'])) ?>" alt="" width="26" height="26" class="club-logo-sm">
+          <strong><?= htmlspecialchars($matchInfo['away_team']) ?></strong>
         </div>
       <?php endif; ?>
 
-      <div style="margin-bottom: 1.5rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 1rem;">
+      <?php if (empty($_SESSION['user_id'])): ?>
+        <div class="alert alert-info">
+          You must be logged in to confirm your booking. <a href="login.php" style="color: var(--green); font-weight: 700;">Login here</a> or <a href="register.php" style="color: var(--green); font-weight: 700;">Sign Up</a>.
+        </div>
+      <?php endif; ?>
+
+      <div style="margin-bottom: 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem;">
         <p><strong>Seats Count:</strong> <?= count($seat_array); ?></p>
-        <p style="font-size: 1.25rem; font-weight: 700; color: var(--green); margin-top: 0.5rem;">
-          Total Amount: $<?= number_format($total, 2); ?>
+        <p style="font-size: 1.35rem; font-weight: 800; color: var(--green); margin-top: 0.45rem;">
+          Total Amount: <?= format_egp($total); ?>
         </p>
       </div>
 
       <form action="booking.php?action=checkout" method="POST">
-        <input type="hidden" name="match_id" value="<?= htmlspecialchars($match_id); ?>">
-        <input type="hidden" name="seat_ids" value="<?= htmlspecialchars($selected_seats); ?>">
-        <input type="hidden" name="total_price" value="<?= htmlspecialchars($total); ?>">
+        <input type="hidden" name="match_id" value="<?= (int)$match_id; ?>">
+        <input type="hidden" name="seat_ids" value="<?= htmlspecialchars(implode(',', $seat_array)); ?>">
 
         <div class="form-group">
           <label>Name on Card</label>
@@ -390,22 +601,25 @@ elseif ($action === 'checkout'):
         </div>
 
         <?php if (empty($_SESSION['user_id'])): ?>
-          <a href="login.php" class="btn-primary" style="display:inline-block; text-decoration:none;">Login to Pay</a>
+          <a href="login.php" class="btn-primary" style="width:100%;">Login to Pay</a>
         <?php else: ?>
-          <button type="submit" name="pay_now" class="btn-primary">Confirm & Pay</button>
+          <button type="submit" name="pay_now" class="btn-primary" style="width:100%;">Confirm &amp; Pay <?= format_egp($total); ?></button>
         <?php endif; ?>
       </form>
     </div>
 
-<?php 
+<?php
     }
 elseif ($action === 'success'):
 ?>
   <div class="checkout-card" style="text-align: center;">
-    <h2 class="page-title" style="color: var(--green);">Booking Confirmed!</h2>
-    <p style="margin-bottom: 1.5rem; color: #64748b;">Your seats have been booked successfully<?php if (!empty($_GET['booking_id'])): ?> (Booking #<?= (int)$_GET['booking_id'] ?>)<?php endif; ?>.</p>
+    <div style="width:64px;height:64px;margin:0 auto 1rem;border-radius:50%;background:rgba(0,245,212,.14);border:2px solid var(--green);display:grid;place-items:center;color:var(--green);">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+    </div>
+    <h2 class="page-title" style="border:0;padding:0;color:var(--green);margin-bottom:.75rem;">Booking Confirmed!</h2>
+    <p style="margin-bottom: 1.5rem; color: var(--text-muted);">Your stadium seats have been reserved successfully<?php if (!empty($_GET['booking_id'])): ?> (Booking #<?= (int)$_GET['booking_id'] ?>)<?php endif; ?>.</p>
     <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
-      <a href="my_bookings.php" class="btn">View My Bookings & Tickets</a>
+      <a href="my_bookings.php" class="btn">View My Bookings &amp; QR Tickets</a>
       <a href="booking.php?action=matches" class="btn btn-secondary">Book More Matches</a>
     </div>
   </div>

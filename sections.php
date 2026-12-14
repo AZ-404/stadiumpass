@@ -94,7 +94,7 @@ require_once __DIR__ . '/includes/header.php';
                min="1" max="260" value="20" required>
       </div>
     </div>
-    <p style="color:#64748b; margin-bottom:1rem;">
+    <p style="color:var(--text-muted); margin-bottom:1rem;">
       Seats are created automatically: rows A, B, C... with 10 seats per row.
     </p>
     <button type="submit" class="btn">Add section</button>

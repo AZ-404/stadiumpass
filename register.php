@@ -55,8 +55,8 @@ require_once __DIR__ . '/includes/header.php';
     </div>
     <button type="submit" class="btn" style="width: 100%; margin-top: 0.5rem;">Register</button>
   </form>
-  <p style="margin-top: 1.25rem; text-align: center; color: #64748b;">
-    Already have an account? <a href="login.php" style="color: var(--green); font-weight: 600;">Login here</a>
+  <p style="margin-top: 1.25rem; text-align: center; color: var(--text-muted);">
+    Already have an account? <a href="login.php" style="color: var(--green); font-weight: 700;">Login here</a>
   </p>
 </div>
 

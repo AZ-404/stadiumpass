@@ -2,6 +2,7 @@
 /* Admin: set the price of each section for each match - Rahaf */
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/helpers.php';
 require_role('admin');
 
 $error   = '';
@@ -73,7 +74,7 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="card">
   <h2>Set a price</h2>
-  <p style="color:#64748b; margin-bottom:1rem;">If a price already exists for that match and section, it is updated.</p>
+  <p style="color:var(--text-muted); margin-bottom:1rem;">If a price already exists for that match and section, it is updated.</p>
   <form method="post" action="prices.php">
     <input type="hidden" name="action" value="save">
     <div class="form-row">
@@ -119,7 +120,7 @@ require_once __DIR__ . '/includes/header.php';
           <td><?= htmlspecialchars($p['home_team']) ?> vs <?= htmlspecialchars($p['away_team']) ?></td>
           <td><?= htmlspecialchars($p['match_date']) ?></td>
           <td><?= htmlspecialchars($p['section_name']) ?></td>
-          <td>$<?= number_format((float)$p['price'], 2) ?></td>
+          <td><?= format_egp((float)$p['price']) ?></td>
           <td>
             <form method="post" action="prices.php" class="inline-form"
                   onsubmit="return confirm('Remove this price?');">

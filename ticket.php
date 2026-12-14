@@ -9,6 +9,7 @@
  */
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/helpers.php';
 
 if (empty($_SESSION['user_id'])) {
     header('Location: login.php');
@@ -21,8 +22,9 @@ $ticket_id = (int)($_GET['id'] ?? 0);
 $stmt = $pdo->prepare(
     "SELECT t.id, t.qr_code, t.status,
             se.row_label, se.seat_number, sec.name AS section_name,
-            m.match_date, m.match_time,
-            th.name AS home_team, ta.name AS away_team,
+            m.match_date, m.match_time, m.stadium,
+            th.name AS home_team, th.logo AS home_logo,
+            ta.name AS away_team, ta.logo AS away_logo,
             p.price, u.name AS fan_name
      FROM tickets t
      JOIN bookings b   ON b.id  = t.booking_id
@@ -77,17 +79,24 @@ require_once __DIR__ . '/includes/header.php';
     <?php if ($ticket['status'] === 'cancelled'): ?>
       <div class="ticket-void">This ticket was cancelled and is no longer valid.</div>
     <?php elseif ($ticket['status'] === 'used'): ?>
-      <div class="ticket-void" style="background:#fff3cd; color:#856404;">This ticket has already been used.</div>
+      <div class="ticket-void" style="background:rgba(245,158,11,.18); color:#FCD34D; border-bottom:1px solid rgba(245,158,11,.35);">This ticket has already been used at the stadium gate.</div>
     <?php endif; ?>
 
     <div class="ticket-teams">
-      <?= htmlspecialchars($ticket['home_team']) ?>
+      <span class="club-inline">
+        <img src="<?= htmlspecialchars(team_logo_path($ticket['home_logo'])) ?>" alt="" width="42" height="42" class="club-logo-md">
+        <?= htmlspecialchars($ticket['home_team']) ?>
+      </span>
       <span class="vs">VS</span>
-      <?= htmlspecialchars($ticket['away_team']) ?>
+      <span class="club-inline">
+        <img src="<?= htmlspecialchars(team_logo_path($ticket['away_logo'])) ?>" alt="" width="42" height="42" class="club-logo-md">
+        <?= htmlspecialchars($ticket['away_team']) ?>
+      </span>
     </div>
 
     <div class="ticket-body">
       <dl class="ticket-info">
+        <dt>Stadium</dt><dd><?= htmlspecialchars($ticket['stadium'] ?? 'Cairo International Stadium') ?></dd>
         <dt>Date</dt><dd><?= htmlspecialchars($ticket['match_date']) ?></dd>
         <dt>Time</dt><dd><?= htmlspecialchars(substr($ticket['match_time'], 0, 5)) ?></dd>
         <dt>Section</dt><dd><?= htmlspecialchars($ticket['section_name']) ?></dd>
@@ -95,7 +104,7 @@ require_once __DIR__ . '/includes/header.php';
         <dt>Ticket number</dt><dd>#<?= (int)$ticket['id'] ?></dd>
         <dt>Holder</dt><dd><?= htmlspecialchars($ticket['fan_name']) ?></dd>
         <?php if ($ticket['price'] !== null): ?>
-          <dt>Price</dt><dd>$<?= number_format((float)$ticket['price'], 2) ?></dd>
+          <dt>Price</dt><dd><?= format_egp((float)$ticket['price']) ?></dd>
         <?php endif; ?>
       </dl>
 

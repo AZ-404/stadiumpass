@@ -78,7 +78,7 @@ require_once __DIR__ . '/../includes/header.php';
     <h2>Open Complaints</h2>
 
     <?php if (count($complaints) === 0): ?>
-        <p style="color: #64748b;">There are no open complaints right now.</p>
+        <p style="color: var(--text-muted);">There are no open complaints right now.</p>
     <?php else: ?>
         <div class="table-wrap">
             <table class="data">
@@ -99,7 +99,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <form method="post" action="complaints.php" class="inline-form">
                                 <input type="hidden" name="action" value="resolve">
                                 <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
-                                <button type="submit" class="btn btn-small" style="background:#15803d;">Resolve</button>
+                                <button type="submit" class="btn btn-small">Resolve</button>
                             </form>
                         </td>
                     </tr>

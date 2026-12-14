@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <clipPath id="zc"><circle cx="60" cy="60" r="50"/></clipPath>
+  </defs>
+  <circle cx="60" cy="60" r="53" fill="#FFFFFF" stroke="#DC2626" stroke-width="5"/>
+  <g clip-path="url(#zc)">
+    <rect x="0" y="44" width="120" height="11" fill="#DC2626"/>
+    <rect x="0" y="63" width="120" height="11" fill="#DC2626"/>
+  </g>
+  <circle cx="60" cy="60" r="48" fill="none" stroke="#0F172A" stroke-width="1.5" opacity="0.2"/>
+  <path d="M48 34 Q68 24 72 44 M54 27 L70 43 M51 39 L67 28" stroke="#111827" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <rect x="25" y="78" width="70" height="16" rx="8" fill="#111827"/>
+  <text x="60" y="89" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="10" fill="#FFF" letter-spacing="1">ZAMALEK</text>
+  <text x="60" y="24" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="8" fill="#DC2626">1911</text>
+</svg>
