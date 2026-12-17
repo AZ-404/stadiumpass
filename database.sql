@@ -1,4 +1,6 @@
-CREATE DATABASE IF NOT EXISTS stadium_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- WARNING: Importing this file recreates stadium_db and deletes its existing data.
+DROP DATABASE IF EXISTS stadium_db;
+CREATE DATABASE stadium_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE stadium_db;
 
 CREATE TABLE users (
